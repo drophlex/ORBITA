@@ -2337,6 +2337,9 @@ int main(int argc, char **argv)
         orb.hot_what = 10; orb.sig = ~0u; orb_draw(); write_ppm(out, "ORB", "hot_scene"); orb.hot_ms = 0;
         for (i = 0; i < 3u; i++) { orb.geo = (uint8_t)i; orb_write_steps(); orb.sig = ~0u; orb_draw(); snprintf(nm, sizeof nm, "geo%u", (unsigned)i); write_ppm(out, "ORB", nm); }
         orb.info = 1; orb.sig = ~0u; orb_draw(); write_ppm(out, "ORB", "info"); orb.info = 0;
+        orb.snd = 1; orb.vsel[0] = 2; orb.vsel[1] = 6; orb.vsel[2] = 0; orb.sig = ~0u; orb_draw(); write_ppm(out, "ORB", "sounds");
+        orb.hot_ms = fm1_ms | 1u; orb.hot_what = 31; orb.sig = ~0u; orb_draw(); write_ppm(out, "ORB", "hot_sound"); orb.hot_ms = 0;
+        lang_es = 1; orb.sig = ~0u; orb_draw(); write_ppm(out, "ORB", "es_sounds"); lang_es = 0; orb.snd = 0; memset(orb.vsel, 0, 3);
         lang_es = 1; orb_scene(1); song.playing = 1; trk[1].seq_idx = 5; orb.sig = ~0u; orb_draw(); write_ppm(out, "ORB", "es_scene1");
         orb.info = 1; orb.sig = ~0u; orb_draw(); write_ppm(out, "ORB", "es_info"); orb.info = 0; lang_es = 0;
         fclose(rep);
