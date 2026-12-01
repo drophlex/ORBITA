@@ -65,14 +65,19 @@ static int recovery(void)
         uint8_t d = (uint8_t)(3u + (i * 7u) % 12u), p = (uint8_t)((i * 5u + 3u) % 16u), g = (uint8_t)(i % 3u), c = (uint8_t)((i / 3u) % 3u);
         uint8_t r = (uint8_t)(1u + (i * 11u) % 16u), st = (uint8_t)(i % ORB_NSETS);
         orb.dens = d; orb.phase = p; orb.geo = g; orb.scale = c; orb.ratio2 = r; orb.set = st;
+        orb_set_voices();
+        if (i % 7u == 3u) { orb.vsel[0] = (uint8_t)(i % 33u); orb.vsel[2] = (uint8_t)((i * 3u) % 33u); }   /* (SOUNDS: any voice on any track) */
         orb_apply(1);
         {
             static step_t keep[3][16];
+            uint8_t want[3];
             uint32_t v;
+            memcpy(want, orb.vsel, 3);
             for (v = 0; v < 3u; v++) memcpy(keep[v], trk[v].step, sizeof keep[v]);
             memset(&orb, 0, sizeof orb);
             ok &= orb_recover();
-            ok &= orb.ratio2 == r && orb.set == st;
+            ok &= orb.ratio2 == r && !memcmp(orb.vsel, want, 3);
+            if (!memcmp(want, (uint8_t[3]){0, 0, 0}, 3) || st == 0u) { } else ok &= orb.set == st || i % 7u == 3u;
             if (orb.dens != d || orb.phase != p || orb.geo != g || orb.scale != c) {   /* another setting that writes the same */
                 orb_write_steps();
                 for (v = 0; v < 3u; v++) ok &= !memcmp(keep[v], trk[v].step, sizeof keep[v]);

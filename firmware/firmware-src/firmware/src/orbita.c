@@ -13,6 +13,7 @@
  *   ALGORITHM     GEOMETRY       K2 PHASE 0..15       SCL mute / unmute PRISM    PLAY         play / stop
  *   SELECT        TEMPO 40..220  K3 FM RATIO 0.5..8   ENV mute / unmute CRYSTAL  HOME         about ÓRBITA (and back)
  *                                K4 SCALE             LFO the voices (4 sets)    EDIT         English / Español
+ *   ARP           SOUNDS: K1 K2 K3 choose the voice of SUB, PRISM, CRYSTAL (the original or any of the 32 bank voices), K4 FM RATIO
  *   The keys play the PRISM voice over the pattern. Nothing is stored apart from the music itself: at power-on the settings
  *   are read back from the patterns Felucca's autosave restored (orb_recover), or the first scene is loaded.
  * Integer maths, bounded loops; the patterns are written in the main loop, between the sequencer's steps. */
@@ -31,8 +32,9 @@ static const int8_t ORB_DOFS[3] = {-3, 0, 2};
 
 static struct {
     uint8_t scene, custom, geo, scale, dens, phase, ratio2, set, mutes, info, booted;
+    uint8_t vsel[3], snd;                         /* SOUNDS: each voice, 0 the original, 1..32 the bank voices B1..B32; the page open */
     uint32_t hot_ms, hot_what, sig;
-} orb = {0, 0, 0, 0, 7, 2, 4, 0, 0, 0, 0, 0, 0, ~0u};
+} orb = {0, 0, 0, 0, 7, 2, 4, 0, 0, 0, 0, {0, 0, 0}, 0, 0, 0, ~0u};
 
 /* ------------------------------------------------------------------ the web version's pattern --- */
 static uint32_t orb_hits(uint32_t v) { return (uint32_t)clamp((int32_t)orb.dens + ORB_DOFS[v % 3u], 1, 16); }
@@ -72,18 +74,33 @@ static void orb_ratio_set(void)                   /* FM RATIO: the original voic
         else trk[v].p[P_E3] = (int16_t)clamp((int32_t)orb.ratio2 - 4, -16, 16);
     }
 }
-static void orb_sounds(void)                      /* the set's three voices on tracks 1..3 (FM6, bank slots) */
+static const char *const ORB_FAM[8] = {"SUB", "BELL", "HALO", "REED", "DUST", "KEY", "WIRE", "TIDE"};
+static void orb_vname(char *b, uint32_t v)        /* "ORIGINAL", or the bank voice's family and number: "BELL 2" */
+{
+    uint32_t s = orb.vsel[v % 3u];
+    if (s == 0u) { str_cpy(b, "ORIGINAL", 12); return; }
+    str_cpy(b, ORB_FAM[((s - 1u) / 4u) % 8u], 8);
+    str_cpy(b + str_len(b), " ", 2);
+    fmt_int(b + str_len(b), (s - 1u) % 4u + 1u);
+}
+static void orb_set_voices(void)                  /* a voice set (LFO, a scene) chooses the three voices */
+{
+    uint32_t v;
+    for (v = 0; v < 3u; v++)
+        orb.vsel[v] = (uint8_t)(orb.set == 0u ? 0u : ORB_SETV[orb.set % ORB_NSETS][v] + 1u);
+}
+static void orb_sounds(void)                      /* the three voices on tracks 1..3: the original ones or bank voices (FM6) */
 {
     uint32_t v;
     for (v = 0; v < 3u; v++) {
         track_t *t = &trk[v];
-        if (orb.set == 0u) {                      /* the web version's own voices */
+        if (orb.vsel[v] == 0u) {                  /* the web version's own voices */
             set_engine_of(t, ENGI_ORBITA);
             apply_preset_to(t, v);
         } else {
             set_engine_of(t, ENGI_FM6);
             apply_preset_to(t, 0);
-            t->p[P_E7] = (int16_t)(FM6_OWN + 1u + ORB_SETV[orb.set % ORB_NSETS][v]);
+            t->p[P_E7] = (int16_t)(FM6_OWN + orb.vsel[v]);
         }
         t->p[P_DLY] = 0;
         t->p[P_REV] = (int16_t)(v == 0u ? 6 : v == 1u ? 14 : 22);
@@ -112,6 +129,7 @@ static void orb_scene(uint32_t i)
     orb.custom = 0;
     orb.geo = c->geo; orb.scale = c->scale; orb.dens = c->dens; orb.phase = c->phase; orb.ratio2 = c->ratio2;
     orb.set = ORB_SCENE_SET[orb.scene];
+    orb_set_voices();
     orb.mutes = 0;
     song.g[G_BPM] = c->bpm;
     orb_apply(1);
@@ -141,14 +159,13 @@ static int orb_recover(void)
                     if (!ok)
                         continue;
                     orb.dens = (uint8_t)d; orb.phase = (uint8_t)p; orb.geo = (uint8_t)g; orb.scale = (uint8_t)c;
-                    if (trk[0].eng_req == ENGI_ORBITA) {
-                        orb.set = 0;
-                        orb.ratio2 = (uint8_t)clamp(trk[0].p[P_E1], 1, 16);
-                    } else {
-                        orb.ratio2 = (uint8_t)clamp(trk[0].p[P_E3] + 4, 1, 16);
-                        for (k = 1; k < ORB_NSETS; k++)
-                            if (trk[0].p[P_E7] == (int16_t)(FM6_OWN + 1u + ORB_SETV[k][0])) orb.set = (uint8_t)k;
-                    }
+                    for (v = 0; v < 3u; v++)
+                        orb.vsel[v] = trk[v].eng_req == ENGI_ORBITA ? 0u :
+                                      (uint8_t)clamp(trk[v].p[P_E7] - (int32_t)FM6_OWN, 1, 32);
+                    orb.ratio2 = (uint8_t)clamp(trk[0].eng_req == ENGI_ORBITA ? trk[0].p[P_E1] : trk[0].p[P_E3] + 4, 1, 16);
+                    orb.set = 0;
+                    for (k = 1; k < ORB_NSETS; k++)
+                        if (orb.vsel[0] == ORB_SETV[k][0] + 1u && orb.vsel[1] == ORB_SETV[k][1] + 1u && orb.vsel[2] == ORB_SETV[k][2] + 1u) orb.set = (uint8_t)k;
                     orb.custom = 1;
                     for (k = 0; k < ORB_NSCENES; k++) {
                         const orb_scene_t *e = &ORB_SCENES[k];
@@ -211,6 +228,15 @@ static void orb_input(void)
     for (k = 0; k < 4; k++) {
         if ((s = panel_enc(EN_K1 + (uint32_t)k)) == 0)
             continue;
+        if (orb.snd && k < 3) {                  /* SOUNDS: this voice, the original or B1..B32, wrapping */
+            uint32_t v;
+            orb.vsel[k] = (uint8_t)(((int32_t)orb.vsel[k] + (s > 0 ? 1 : 32)) % 33);
+            for (v = 0; v < NTRK; v++) load_begin(&trk[v], UNDO_SOUND);
+            orb_sounds();
+            for (v = 0; v < NTRK; v++) load_end(&trk[v]);
+            orb_hot(30u + (uint32_t)k);
+            continue;
+        }
         if (k == 0) orb.dens = (uint8_t)clamp(orb.dens + s, 3, 14);
         if (k == 1) orb.phase = (uint8_t)clamp(orb.phase + s, 0, 15);
         if (k == 2) { orb.ratio2 = (uint8_t)clamp(orb.ratio2 + s, 1, 16); orb_ratio_set(); }
@@ -230,6 +256,7 @@ static void orb_input(void)
         case B_ENV: orb.mutes ^= 4u; orb_hot(22); break;
         case B_LFO:
             orb.set = (uint8_t)((orb.set + 1u) % ORB_NSETS);
+            orb_set_voices();
             orb_apply(1); orb_hot(13);
             break;
         case B_EDIT:                              /* the language: the whole screen (lang.c), kept in the settings */
@@ -237,7 +264,8 @@ static void orb_input(void)
             ui_idle = (uint8_t)(lang_es ? ui_idle | 0x80u : ui_idle & 0x7Fu);
             settings_later();
             break;
-        case B_HOME: orb.info ^= 1u; break;
+        case B_HOME: orb.info ^= 1u; orb.snd = 0; break;
+        case B_ARP: orb.snd ^= 1u; orb.info = 0; break;
         case B_OCTDN: orb_scene((orb.scene + ORB_NSCENES - 1u) % ORB_NSCENES); orb_hot(10); break;
         case B_OCTUP: orb_scene((orb.scene + 1u) % ORB_NSCENES); orb_hot(10); break;
         default: break;
@@ -336,6 +364,7 @@ static void orb_status(int32_t y)
         case 11: label = "GEOMETRY"; str_cpy(b, ORB_GEO[orb.geo % 3u], sizeof b); break;
         case 12: label = "TEMPO"; orb_num(b, (uint32_t)song.g[G_BPM]); break;
         case 13: label = "VOICES"; str_cpy(b, ORB_SET[orb.set % ORB_NSETS], sizeof b); break;
+        case 30: case 31: case 32: label = ORB_VOICE[orb.hot_what - 30u]; orb_vname(b, orb.hot_what - 30u); break;
         default: label = ORB_VOICE[(orb.hot_what - 20u) % 3u]; str_cpy(b, (orb.mutes >> ((orb.hot_what - 20u) % 3u)) & 1u ? "MUTED" : "ON", sizeof b); break;
         }
         cv_text_on(4, y, &AF_S, label, ORB_DIM, ORB_BG);
@@ -356,10 +385,23 @@ static void orb_status(int32_t y)
         }
     }
 }
+static void orb_sounds_line(int32_t y)            /* SOUNDS (ARP): each voice's sound under its knob, in its colour */
+{
+    static const char *const K[3] = {"K1 SUB", "K2 PRISM", "K3 CRYSTAL"};
+    char b[24];
+    int32_t c;
+    for (c = 0; c < 3; c++) {
+        int32_t x = 4 + c * 79;
+        cv_rect(x, y - 2, 74, 3, ORB_COL[c]);
+        cv_text_on(x, y + 3, &AF_S, K[c], ORB_DIM, ORB_BG);
+        orb_vname(b, (uint32_t)c);
+        cv_text_on(x, y + 16, &AF_S, b, ORB_INK, ORB_BG);
+    }
+}
 static void orb_info_screen(void)                 /* HOME: about ÓRBITA, the controls, the credits */
 {
     static const char *const LINES[8] = {"PRESETS  SCENE", "ALGORITHM  GEOMETRY", "SELECT  TEMPO", "K1 DENSITY  K2 PHASE",
-                                         "K3 FM RATIO  K4 SCALE", "FX SCL ENV  MUTE A VOICE", "LFO VOICES  EDIT LANG", "OCT- OCT+  SCENE"};
+                                         "K3 FM RATIO  K4 SCALE", "FX SCL ENV  MUTE A VOICE", "LFO VOICES  ARP SOUNDS", "OCT- OCT+ SCENE  EDIT LANG"};
     int32_t i;
     cv_begin(240, 120, ORB_BG);
     cv_text_on(8, 6, &AF_M, "ORBITA", ORB_INK, ORB_BG);
@@ -382,7 +424,8 @@ static void orb_draw(void)
     int hot = orb.hot_ms && fm1_ms - (orb.hot_ms & ~1u) < 1500u;
     uint32_t sig = (uint32_t)cur * 3u + orb.geo * 7u + orb.scale * 11u + orb.dens * 13u + orb.phase * 17u + orb.ratio2 * 19u +
                    orb.mutes * 23u + orb.scene * 29u + orb.set * 31u + (uint32_t)song.g[G_BPM] * 37u + lang_es * 41u +
-                   (uint32_t)hot * 43u + orb.hot_what * 47u + orb.info * 53u + (uint32_t)song.playing * 59u + orb.custom * 61u;
+                   (uint32_t)hot * 43u + orb.hot_what * 47u + orb.info * 53u + (uint32_t)song.playing * 59u + orb.custom * 61u +
+                   orb.snd * 67u + orb.vsel[0] * 71u + orb.vsel[1] * 73u + orb.vsel[2] * 79u;
     char b[24];
     if (!scr_frame())                             /* MENU > SCREEN OFF (kept from the settings): dark */
         return;
@@ -394,7 +437,7 @@ static void orb_draw(void)
     /* band 1 (y 0..37): the name, the scene, the tempo and the transport */
     cv_begin(240, 38, ORB_BG);
     cv_text_on(6, 3, &AF_M, "ORBITA", ORB_INK, ORB_BG);
-    cv_text_on(6, 22, &AF_S, orb.custom ? "MY ORBIT" : ORB_SCENES[orb.scene].name, ORB_DIM, ORB_BG);
+    cv_text_on(6, 22, &AF_S, orb.snd ? "SOUNDS  -  ARP BACK" : orb.custom ? "MY ORBIT" : ORB_SCENES[orb.scene].name, orb.snd ? ORB_INK : ORB_DIM, ORB_BG);
     cv_rrect(174, 6, 60, 24, 3, song.playing ? ORB_LIME : ORB_BG, ORB_BG);
     cv_rect(174, 6, 60, 1, ORB_INK); cv_rect(174, 29, 60, 1, ORB_INK); cv_rect(174, 6, 1, 24, ORB_INK); cv_rect(233, 6, 1, 24, ORB_INK);
     if (song.playing) cv_rect(181, 13, 9, 9, ORB_INK);
@@ -418,7 +461,7 @@ static void orb_draw(void)
     /* band 3 (y 152..239): the sequencer, then the settings */
     cv_begin(240, 88, ORB_BG);
     orb_seq(2, cur);
-    orb_status(50);
+    if (orb.snd) orb_sounds_line(50); else orb_status(50);
     cv_blit(0, 152);
     scr_shown();
 }
@@ -434,6 +477,7 @@ static void orb_leds(void)                        /* PLAY green while playing; F
     led_put(nl, panel.btn[B_SCL], !(orb.mutes & 2u));
     led_put(nl, panel.btn[B_ENV], !(orb.mutes & 4u));
     led_put(nl, panel.btn[B_HOME], orb.info);
+    led_put(nl, panel.btn[B_ARP], orb.snd);
     for (k = 0; k < NB; k++)
         led_put(nd, panel.btn[k], 1);
     if (song.playing)
