@@ -2268,8 +2268,36 @@ static void al_table(void)
             al_count, al_nst, al_fail, al_lost);
 }
 
+/* ---- FM1_DEMO: the hub video (tests/fm1_demo.inc) */
+#define DM_UI() do { orb_input(); andro_poll(); orb_leds(); orb_draw(); } while (0)
+#include "fm1_demo.inc"
+static void demo_script(void)
+{
+    dm_for(0.8); transport_req = 1; dm_for(6.0);
+    dm_cap("ORBITA - three FM voices in interlocking orbits");
+    dm_turn(EN_ALGO, 1); dm_for(4.5); dm_turn(EN_ALGO, 1); dm_for(4.5);
+    dm_cap("GEOMETRY - Lissajous, polar rose, epicycle");
+    dm_turn(EN_K1, 4); dm_for(2.0); dm_turn(EN_K2, 3); dm_for(3.0);
+    dm_cap("DENSITY and PHASE - the rhythm and the figure move together");
+    dm_turn(EN_K3, 6); dm_for(3.5);
+    dm_cap("FM RATIO - from glass to metal");
+    dm_press(B_OCTUP); dm_for(5.0);
+    dm_cap("Four scenes, the same notes as the web version");
+    dm_press(B_LFO); dm_for(2.5); dm_press(B_LFO); dm_for(2.5);
+    dm_cap("Voice sets - ORBITA, GLASS...");
+    dm_press(B_FX); dm_for(2.0); dm_tapkey(0, 7, 0.4); dm_for(0.3); dm_tapkey(0, 9, 0.4); dm_for(0.3); dm_tapkey(0, 11, 0.8); dm_for(1.0); dm_press(B_FX); dm_for(2.0);
+    dm_cap("Mute a voice, play the keys over the orbits");
+    dm_press(B_OCTUP); dm_for(5.0);
+    dm_cap("It keeps evolving");
+    transport_req = 2; dm_for(1.5);
+    dm_cap("Free and open source - made in Merida");
+}
+
+/* ---- end FM1_DEMO */
 int main(int argc, char **argv)
 {
+    if (getenv("FM1_DEMO")) { fm1_demo(getenv("FM1_DEMO"), 3300u); return 0; }
+    if (getenv("FM1_DEMO")) { fm1_demo(getenv("FM1_DEMO"), 4500u); return 0; }
     const char *out = argc > 1 ? argv[1] : "build/ui_new";
     char path[600];
     uint32_t p, s;

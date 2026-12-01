@@ -1,11 +1,12 @@
 {
-  "what": "A generative instrument for the FM-1. Three FM voices play interlocking rhythms while the screen draws their orbits live: Lissajous figures, polar roses, epicycles. Pick one of four scenes, turn density, phase and FM ratio, and it keeps evolving. Same notes and voices as the web version.",
+  "what": "A generative FM instrument: three voices play interlocking euclidean rhythms while the screen draws their orbits live as Lissajous figures, polar roses and epicycles. Turn density, phase and FM ratio, switch scenes and voice sets, play the keys over it. Same notes as the web and VST3 versions.",
   "author": "Polaris Sound Lab",
   "kinds": [
     "synth"
   ],
+  "video": "https://drophlex.github.io/ORBITA/docs/fm1-demo.mp4",
   "play": "https://drophlex.github.io/ORBITA/",
-  "cheat": "https://github.com/drophlex/ORBITA/blob/main/docs/Orbita-EN.pdf",
+  "cheat": "https://drophlex.github.io/ORBITA/docs/Orbita-EN.pdf",
   "image": "docs/images/fmhub-card.png",
   "color": "#CEFE65",
   "sounds": "own: ORBITA's synthesized FM voices and its 32 DX7 voices, made by Polaris Sound Lab; CC0: the VSCO-2 and VCSL samples kept from Felucca"

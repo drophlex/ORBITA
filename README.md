@@ -8,6 +8,8 @@
 
 ![ÓRBITA in the browser](docs/img/web-en.jpg)
 
+**▶ [Watch ÓRBITA on the M-VAVE FM-1 (52 s demo)](https://drophlex.github.io/ORBITA/docs/fm1-demo.mp4)**
+
 ## Get it
 
 | | | |
