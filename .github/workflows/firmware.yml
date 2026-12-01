@@ -87,7 +87,7 @@ jobs:
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: fm1-v${{ env.VERSION }}-r${{ github.run_number }}
+          tag_name: v${{ env.VERSION }}-r${{ github.run_number }}
           name: ÓRBITA ${{ env.VERSION }} for the M-VAVE FM-1 (firmware)
           make_latest: true
           fail_on_unmatched_files: false
@@ -105,4 +105,4 @@ jobs:
             ORBITA-FM1.fwsc is the firmware package. This release also holds the Mac plug-in (ORBITA-mac.zip) and the voices-only edition (ORBITA-FM1.zip).
       - name: The Firmware Hub's signed build of this release ("Built from source", hub.yml)
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh workflow run hub.yml -R "$GITHUB_REPOSITORY" --ref "fm1-v${{ env.VERSION }}-r${{ github.run_number }}"
+        run: gh workflow run hub.yml -R "$GITHUB_REPOSITORY" --ref "v${{ env.VERSION }}-r${{ github.run_number }}"
