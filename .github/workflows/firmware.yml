@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: write
 env:
   VERSION: 1.8.2-or1
   IDENTITY: FM-1_908
@@ -102,3 +103,6 @@ jobs:
             ÓRBITA — a generative instrument for the M-VAVE FM-1 · Dark Funk Durcal design · built at Polaris Sound Lab · Mérida, Yucatán
             Install: open https://drophlex.github.io/ORBITA/docs/firmware/ in Chrome or Edge with the FM-1 on USB and press Install (it backs up first and can take you back to the official firmware).
             ORBITA-FM1.fwsc is the firmware package. This release also holds the Mac plug-in (ORBITA-mac.zip) and the voices-only edition (ORBITA-FM1.zip).
+      - name: The Firmware Hub's signed build of this release ("Built from source", hub.yml)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh workflow run hub.yml -R "$GITHUB_REPOSITORY" --ref "fm1-v${{ env.VERSION }}-r${{ github.run_number }}"
