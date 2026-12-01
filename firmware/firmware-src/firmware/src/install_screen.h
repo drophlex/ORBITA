@@ -20,12 +20,12 @@ enum { IS_WAIT, IS_CHECK, IS_WRITE, IS_DONE, IS_FAIL };
 #define IS_CH 10u
 #define IS_COLS 30u
 #define IS_ROWS 24u
-#define IS_BOX_R0 7u                     /* the box covers rows 7..16 (y 70..169) */
-#define IS_BOX_R1 16u
+#define IS_BOX_R0 7u                     /* the box covers rows 7..17 (y 70..179) */
+#define IS_BOX_R1 17u
 #define IS_BOX_X 16u
 #define IS_BOX_Y 72u
 #define IS_BOX_W 208u
-#define IS_BOX_H 96u
+#define IS_BOX_H 98u
 
 /* RGB565, byte-swapped for lcd_blit (the panel takes big-endian pixels) */
 #define IS_SW(c) ((uint16_t)((((c) >> 8) & 0xFFu) | (((c) & 0xFFu) << 8)))
@@ -142,15 +142,15 @@ static void is_cat(char *d, const char *s)
 static void is_bar(void)          /* filled while writing; a moving block before */
 {
     uint32_t w;
-    lcd_fill(IS_BOX_X + 16u, IS_BOX_Y + 52u, IS_BOX_W - 32u, 10u, IS_DIM);
-    lcd_fill(IS_BOX_X + 18u, IS_BOX_Y + 54u, IS_BOX_W - 36u, 6u, IS_BG);
+    lcd_fill(IS_BOX_X + 16u, IS_BOX_Y + 46u, IS_BOX_W - 32u, 10u, IS_DIM);
+    lcd_fill(IS_BOX_X + 18u, IS_BOX_Y + 48u, IS_BOX_W - 36u, 6u, IS_BG);
     if (is_s.st == IS_WRITE || is_s.st == IS_DONE) {
         w = (IS_BOX_W - 36u) * (is_s.st == IS_DONE ? 100u : is_s.pct) / 100u;
         if (w)
-            lcd_fill(IS_BOX_X + 18u, IS_BOX_Y + 54u, w, 6u, IS_GREEN);
+            lcd_fill(IS_BOX_X + 18u, IS_BOX_Y + 48u, w, 6u, IS_GREEN);
     } else if (is_s.st != IS_FAIL) {
         w = IS_BOX_W - 36u - 40u;
-        lcd_fill(IS_BOX_X + 18u + (is_s.block * 4u) % w, IS_BOX_Y + 54u, 40u, 6u, IS_GREEN);
+        lcd_fill(IS_BOX_X + 18u + (is_s.block * 4u) % w, IS_BOX_Y + 48u, 40u, 6u, IS_GREEN);
     }
 }
 
@@ -160,7 +160,7 @@ static void is_panel(void)
     static const char *const ES[] = {"ESPERANDO USB", "VERIFICANDO", "ESCRIBIENDO", "REINICIANDO", "ERROR"};
     char b[32];
     b[0] = 0;
-    is_text(IS_BOX_Y + 8u, is_s.lang ? "INSTALANDO" : "INSTALLING", 2, IS_TEXT);
+    is_text(IS_BOX_Y + 6u, is_s.lang ? "INSTALANDO" : "INSTALLING", 2, IS_TEXT);
     is_cat(b, (is_s.lang ? ES : EN)[is_s.st]);
     if (is_s.st == IS_WRITE) {
         char n[4];
@@ -174,12 +174,13 @@ static void is_panel(void)
         is_cat(b, " -");
         is_cat(b, n);
     }
-    lcd_fill(IS_BOX_X + 4u, IS_BOX_Y + 34u, IS_BOX_W - 8u, 8u, IS_BG);
-    is_text(IS_BOX_Y + 34u, b, 1, IS_GREEN);
+    lcd_fill(IS_BOX_X + 4u, IS_BOX_Y + 30u, IS_BOX_W - 8u, 8u, IS_BG);
+    is_text(IS_BOX_Y + 30u, b, 1, IS_GREEN);
     is_bar();
-    lcd_fill(IS_BOX_X + 4u, IS_BOX_Y + 72u, IS_BOX_W - 8u, 8u, IS_BG);
-    is_text(IS_BOX_Y + 72u, is_s.st == IS_FAIL ? (is_s.lang ? "CONECTA Y PRESIONA INSTALAR" : "REPLUG, PRESS INSTALL")
+    lcd_fill(IS_BOX_X + 4u, IS_BOX_Y + 64u, IS_BOX_W - 8u, 8u, IS_BG);
+    is_text(IS_BOX_Y + 64u, is_s.st == IS_FAIL ? (is_s.lang ? "CONECTA Y PRESIONA INSTALAR" : "REPLUG, PRESS INSTALL")
                                              : (is_s.lang ? "NO DESCONECTES EL USB" : "DO NOT UNPLUG USB"), 1, IS_MID);
+    is_text(IS_BOX_Y + 82u, "WWW.POLARISSOUNDLAB.COM", 1, IS_TEXT);
 }
 
 static void is_begin(uint32_t now)
