@@ -1,4 +1,4 @@
-name: Build ORBITA plug-in (macOS)
+name: Build ORBITA plug-in (macOS + Windows)
 on:
   push:
     branches: [main, orbita-2]
@@ -17,13 +17,37 @@ jobs:
         run: cmake -S plugin -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
       - name: Build VST3 + AU + Standalone
         run: cmake --build build --config Release -j 4 -- -quiet
-      - name: Sign (ad-hoc) and package
+      - name: Signing certificates (only when the Apple Developer secrets exist)
+        if: env.MAC_CERTS_P12 != ''
+        env:
+          MAC_CERTS_P12: ${{ secrets.MAC_CERTS_P12 }}
+          MAC_CERTS_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
+        run: |
+          echo "$MAC_CERTS_P12" | base64 --decode > certs.p12
+          security create-keychain -p ci build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p ci build.keychain
+          security import certs.p12 -k build.keychain -P "$MAC_CERTS_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ci build.keychain
+          rm certs.p12
+      - name: Package — ORBITA-macOS.pkg (double-click installer) and ORBITA-mac.zip (for install.sh)
+        env:
+          MAC_APP_IDENTITY: ${{ secrets.MAC_APP_IDENTITY }}
+          MAC_PKG_IDENTITY: ${{ secrets.MAC_PKG_IDENTITY }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
         run: |
           set -e
           A=build/Orbita_artefacts/Release
+          mkdir -p stage
+          cp -R "$A/VST3/Polaris Orbita.vst3" "$A/AU/Polaris Orbita.component" "$A/Standalone/Polaris Orbita.app" stage/
+          bash installer/make-pkg.sh ORBITA "2.0.${{ github.run_number }}" mx.polarissoundlab.orbita stage ORBITA-macOS.pkg
           mkdir -p pkg/ORBITA
-          cp -R "$A/VST3/Polaris Orbita.vst3" "$A/AU/Polaris Orbita.component" "$A/Standalone/Polaris Orbita.app" pkg/ORBITA/
-          for b in pkg/ORBITA/*.vst3 pkg/ORBITA/*.component pkg/ORBITA/*.app; do codesign --force --deep -s - "$b"; done
+          cp -R stage/* pkg/ORBITA/
+          for b in pkg/ORBITA/*.vst3 pkg/ORBITA/*.component pkg/ORBITA/*.app; do
+            if [ -n "$MAC_APP_IDENTITY" ]; then codesign --force --deep --timestamp --options runtime -s "$MAC_APP_IDENTITY" "$b"; else codesign --force --deep -s - "$b"; fi
+          done
           cp installer/Install-ORBITA.command docs/ORBITA-VST-Manual-EN.pdf docs/ORBITA-VST-Manual-ES.pdf pkg/ORBITA/
           chmod +x pkg/ORBITA/Install-ORBITA.command
           cd pkg && ditto -c -k --keepParent ORBITA ../ORBITA-mac.zip
@@ -44,18 +68,66 @@ jobs:
         run: |
           T=$(gh release list -R "$GITHUB_REPOSITORY" --limit 50 --json tagName -q '.[].tagName' | grep '^fm1-' | head -1 || true)
           if [ -n "$T" ]; then gh release download "$T" -R "$GITHUB_REPOSITORY" --pattern ORBITA-FM1.fwsc --clobber || true; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ORBITA-mac
+          path: |
+            ORBITA-macOS.pkg
+            ORBITA-mac.zip
+            ORBITA-FM1.zip
+            ORBITA-FM1.fwsc
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: WebView2 SDK (NuGet)
+        shell: pwsh
+        run: |
+          Register-PackageSource -provider NuGet -name nugetRepository -location https://www.nuget.org/api/v2 -Force
+          Install-Package Microsoft.Web.WebView2 -Scope CurrentUser -RequiredVersion 1.0.1901.177 -Source nugetRepository -Force
+      - name: Configure
+        run: cmake -S plugin -B build -A x64
+      - name: Build VST3 + app
+        run: cmake --build build --config Release -j 4
+      - name: pluginval (VST3, strictness 8)
+        shell: bash
+        run: |
+          curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip && 7z x -y pv.zip >/dev/null
+          ./pluginval.exe --strictness-level 8 --validate-in-process --skip-gui-tests --timeout-ms 300000 --validate "build/Orbita_artefacts/Release/VST3/Polaris Orbita.vst3"
+      - name: Package — ORBITA-Windows-Setup.exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path stage, dist | Out-Null
+          Copy-Item -Recurse "build/Orbita_artefacts/Release/VST3/Polaris Orbita.vst3" stage/
+          Copy-Item "build/Orbita_artefacts/Release/Standalone/Polaris Orbita.exe" stage/
+          Copy-Item docs/ORBITA-VST-Manual-EN.pdf, docs/ORBITA-VST-Manual-ES.pdf stage/
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\iscc.exe" /Qp "/DAppName=ORBITA" "/DAppVer=2.0.${{ github.run_number }}" "/DBundle=Polaris Orbita.vst3" "/DAppExe=Polaris Orbita.exe" "/DStage=$PWD\stage" "/DAppGuid={{6b1f0c52-8e0e-4f43-9a51-0f5d2c7e3a19}" "/DOutName=ORBITA-Windows-Setup" "/DManualEN=ORBITA-VST-Manual-EN.pdf" "/DManualES=ORBITA-VST-Manual-ES.pdf" "/O$PWD\dist" installer/windows.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: ORBITA-windows, path: dist/ORBITA-Windows-Setup.exe }
+
+  release:
+    needs: [mac, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
       - name: Publish release
-        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v2.0.${{ github.run_number }}
-          name: ORBITA 2.0.${{ github.run_number }} — Mac plug-in (VST3 · AU · App) and FM-1 edition
+          name: ORBITA 2.0.${{ github.run_number }} — plug-in for Mac and Windows (VST3 · AU · App) and FM-1 edition
           make_latest: true
           fail_on_unmatched_files: false
           files: |
-            ORBITA-mac.zip
-            ORBITA-FM1.fwsc
-            ORBITA-FM1.zip
+            dist/ORBITA-macOS.pkg
+            dist/ORBITA-Windows-Setup.exe
+            dist/ORBITA-mac.zip
+            dist/ORBITA-FM1.fwsc
+            dist/ORBITA-FM1.zip
             docs/Orbita-EN.pdf
             docs/Orbita-ES.pdf
             docs/Orbita-EN-ES.pdf
@@ -67,7 +139,9 @@ jobs:
             docs/ORBITA-Web-Manual-ES.pdf
           body: |
             ORBITA 2 — a generative FM instrument: four voices, GRAVITY, EVOLVE, the time machine · Dark Funk Durcal design · built at Polaris Sound Lab
-            Mac (Ableton Live): paste in Terminal → curl -fsSL https://drophlex.github.io/ORBITA/install.sh | bash   (or unzip ORBITA-mac.zip and open Install-ORBITA.command)
+            Mac (Apple Silicon + Intel): download ORBITA-macOS.pkg and double-click it. It installs the VST3, the AU and the app.
+            Windows 10/11 (x64): download ORBITA-Windows-Setup.exe and double-click it (if Windows shows "protected your PC": More info → Run anyway). Guide: https://polarissoundlab.com/windows/
+            Mac / Windows (ES): descarga el instalador y dale doble clic. Guía para Windows: https://polarissoundlab.com/windows/
             M-VAVE FM-1: ORBITA-FM1.zip — 32 DX7 voices to import with the M-VAVE Workbench, four MIDI clips, the manuals.
             Web: https://drophlex.github.io/ORBITA/ · Guide / Guía: https://drophlex.github.io/ORBITA/guide/
             Manuals / Manuales: Orbita-EN.pdf · Orbita-ES.pdf · Orbita-EN-ES.pdf
