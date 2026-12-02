@@ -25,6 +25,8 @@ std::optional<juce::WebBrowserComponent::Resource> OrbitaEditor::getResource(con
 
 juce::WebBrowserComponent::Options OrbitaEditor::makeOptions() {
   return juce::WebBrowserComponent::Options {}
+    .withBackend(juce::WebBrowserComponent::Options::Backend::webview2)
+    .withWinWebView2Options(juce::WebBrowserComponent::Options::WinWebView2 {}.withUserDataFolder(juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("ORBITA WebView")))
     .withNativeIntegrationEnabled()
     .withKeepPageLoadedWhenBrowserIsHidden()
     .withResourceProvider([this](const auto& url) { return getResource(url); })
