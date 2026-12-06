@@ -50,6 +50,7 @@ void OrbitaProcessor::shadowParam(int id, float v) {
 }
 
 void OrbitaProcessor::prepareToPlay(double rate, int) {
+  setLatencySamples(Engine::lookahead((float)rate));   // the output limiter's 1.5 ms look-ahead (set even when the rate is unchanged)
   if (std::abs(rate - sr) < 1 && eng->sr == (float)rate) return;
   // a new rate: start the engine again at that rate, with the same sound and steps
   auto keep = std::make_unique<Engine>(*eng);
