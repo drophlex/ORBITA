@@ -124,6 +124,34 @@ struct Engine {
   Shelf lo[2], hi[2]; DCBlock dc[2]; float limG = 1, rmsAcc = 0; int rmsN = 0; float lastRms = -90, lastGR = 0;
   float laneEnv[NL] = {}; int lastNote[NL] = {}; float flash[NL] = {};
 
+  // the leveler: when the mix runs hot (levels and master up, lots of echo) it turns it down smoothly, a few dB over ~half
+  // a second, so the limiter only has the odd peak to catch. Under -4 dBFS it does nothing.
+  float lvEnv = 0, lvG = 1;
+  inline void leveler(float& L, float& R) {
+    const float pk = maxf(absf(L), absf(R));
+    lvEnv += (pk - lvEnv) * (pk > lvEnv ? 1.f / (0.004f * sr) : 1.f / (0.35f * sr));     // peak follower: quick up, slow down
+    const float th = 0.63f;                                                               // -4 dBFS
+    const float want = lvEnv > th ? powf_(th / lvEnv, 0.75f) : 1.f;                       // 4:1 above it
+    lvG += (want - lvG) * (want < lvG ? 1.f / (0.02f * sr) : 1.f / (0.6f * sr));          // 20 ms down, 600 ms back up
+    L *= lvG; R *= lvG;
+  }
+  // the safety limiter: -1 dBFS ceiling with 1.5 ms look-ahead. The old one dropped its gain within one sample on each peak
+  // (it clipped every peak). The signal is now always delayed 1.5 ms (so the timing never changes) and the gain ramps down
+  // in a straight line to reach the peak's level exactly when the peak arrives, then glides back up over 120 ms.
+  static constexpr int LA_N = 1024; float laL[LA_N] = {}, laR[LA_N] = {}, laPk = 0, laStep = 0; int laW = 0, laHold = 0;
+  static int lookahead(float rate) { int d = (int)(0.0015f * rate); return d < 8 ? 8 : d > LA_N - 1 ? LA_N - 1 : d; }
+  inline void limiter(float& L, float& R) {
+    const float ceil = 0.891f, pk = maxf(absf(L), absf(R));
+    const int D = lookahead(sr);
+    laL[laW] = L; laR[laW] = R; const int rd = (laW - D + LA_N) % LA_N; laW = (laW + 1) % LA_N;
+    L = laL[rd]; R = laR[rd];
+    if (pk > laPk) { laPk = pk; laHold = D; const float w = laPk > ceil ? ceil / laPk : 1.f; if (w < limG) laStep = (w - limG) / (float)D; }
+    else if (laHold > 0) laHold--; else laPk += (pk - laPk) * (1.f / (0.12f * sr));
+    const float want = laPk > ceil ? ceil / laPk : 1.f;
+    if (limG > want) limG = maxf(want, limG + laStep); else limG += (want - limG) * (1.f / (0.12f * sr));
+    L = clampf(L * limG, -ceil, ceil); R = clampf(R * limG, -ceil, ceil);   // (the clamp is only a guard: the ramp gets there first)
+  }
+
   void init(float rate) {
     sr = rate; defaults(params); for (int i = 0; i < P_COUNT; i++) target[i] = params[i];
     computeEff();
@@ -134,6 +162,7 @@ struct Engine {
     eTime.time(0.12f, sr); eTime.snap(stepLen() * 2);
     for (int c = 0; c < 2; c++) { eHP[c].setLP(140, sr); dc[c] = DCBlock(); }
     rnd.s = 0x0B17A;
+    for (int i = 0; i < LA_N; i++) laL[i] = laR[i] = 0; laW = laHold = 0; laPk = laStep = 0; limG = 1; lvEnv = 0; lvG = 1;
   }
   void setParam(int id, float x) { if (id >= 0 && id < P_COUNT) { Range r = range(id); params[id] = clampf(x, r.lo, r.hi);
       if (id >= G_NG && (((id - G_NG) % L_NP) == L_PULSES || ((id - G_NG) % L_NP) == L_STEPS || ((id - G_NG) % L_NP) == L_ROT)) useCustom[(id - G_NG) / L_NP] = 0;
@@ -291,7 +320,7 @@ struct Engine {
     }
     const float echoMix = eff[G_ECHO], echoFb = eff[G_ECHOFB], space = eff[G_SPACE], chorus = eff[G_CHORUS], width = eff[G_WIDTH] * 2.f;
     const float warmth = eff[G_WARMTH], master = eff[G_MASTER] * 1.5f;
-    const float drv = 1 + warmth * 1.6f;
+    const float drv = 1 + warmth * 1.6f, warmW = clampf((warmth - 0.15f) * 2.f, 0.f, 1.f);
     const float sl = (float)stepLen();
     const float ka = 1.f / n;
 
@@ -390,16 +419,14 @@ struct Engine {
       { const float m = (L + R) * 0.5f, s = (L - R) * 0.5f * width; L = m + s; R = m - s; }
       // tone tilt, DC
       L = dc[0].tick(hi[0].tick(lo[0].tick(L))); R = dc[1].tick(hi[1].tick(lo[1].tick(R)));
-      // warmth: a clean soft knee, with tape-like drive blended in (never harsh)
-      auto glue = [&](float x) { const float ax = absf(x); const float soft = ax < 0.6f ? x : (x > 0 ? 1.f : -1.f) * (0.6f + 0.4f * tanhf_((ax - 0.6f) / 0.4f));
-        const float hot = tanhf_(x * drv) / tanhf_(drv) * 0.92f; return soft + (hot - soft) * minf(1.f, warmth * 1.6f); };
+      // warmth: tape-like drive, blended in. Dec 2026: the bus is linear at WARMTH 0. Its old soft knee (from 0.6) was a
+      // waveshaper on the whole mix, and the warmth's tanh bent it even at the factory 20 %; the colour now blends in from
+      // 15 % (full at 65 %), so low settings stay clean and high settings still glow. Peaks are the leveler's and the
+      // look-ahead limiter's job, which turn the level down instead of bending the waveform.
+      auto glue = [&](float x) { if (warmW < 0.001f) return x;
+        const float hot = tanhf_(x * drv) / tanhf_(drv) * 0.92f; return x + (hot - x) * warmW; };
       L = glue(L * master); R = glue(R * master);
-      // safety limiter at -1 dBFS
-      const float pk = maxf(absf(L), absf(R)), ceil = 0.891f;
-      const float want = pk > ceil ? ceil / pk : 1.f;
-      limG = want < limG ? want : limG + (1.f - limG) * 0.00012f;
-      L *= limG; R *= limG;
-      L = softclip(L, 0.98f); R = softclip(R, 0.98f);
+      leveler(L, R); limiter(L, R);   // (the final tanh soft clip is gone: it bent every sample, even at -6 dBFS)
       outL[i] = L; outR[i] = R;
       rmsAcc += (L * L + R * R) * 0.5f; rmsN++;
       if (++scopeDec >= 2) { scopeDec = 0; scopeL[scopeW] = L; scopeR[scopeW] = R; scopeW = (scopeW + 1) & 511; }
@@ -412,7 +439,7 @@ struct Engine {
     if (ctr > 1e7) { ctr -= 1e6; nextAt -= 1e6; }
     // telemetry for the page
     if (rmsN > 2048) { lastRms = rmsAcc > 0 ? 10.f * log2f_(rmsAcc / rmsN) * 0.30103f : -90; rmsAcc = 0; rmsN = 0; }
-    lastGR = limG < 1 ? 20.f * log2f_(limG) * 0.30103f : 0;
+    lastGR = limG * lvG < 1 ? 20.f * log2f_(limG * lvG) * 0.30103f : 0;
     tele[0] = (float)gstep; tele[1] = playing ? 1.f : 0.f; tele[2] = bpm(); tele[3] = lastRms; tele[4] = lastGR;
     tele[5] = (float)evoPhase; tele[6] = (float)evoDen; tele[7] = evoRatio; tele[8] = keyRoot < 0 ? -1.f : (float)keyRoot; tele[9] = (float)held;
     tele[10] = hasTarget ? params[G_GRAVITY] : 0;
