@@ -10,6 +10,10 @@
 
 **▶ [Watch ÓRBITA on the M-VAVE FM-1 (52 s demo)](https://drophlex.github.io/ORBITA/docs/fm1-demo.mp4)**
 
+> **★ Like it? Rate it on [The Firmware Hub](https://thefirmwarehub.com/firmware/orbita/)** – one click, and it helps other FM-1 players find it.
+>
+> **★ ¿Te gusta? Califícalo en [The Firmware Hub](https://thefirmwarehub.com/firmware/orbita/)** – un clic, y ayuda a que otros lo encuentren.
+
 ## Get it
 
 | | | |
