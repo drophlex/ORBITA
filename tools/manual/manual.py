@@ -9,7 +9,7 @@ WEB = 'https://drophlex.github.io/ORBITA/'
 GUIDE = WEB + 'guide/'
 REPO = 'https://github.com/drophlex/ORBITA'
 REL = REPO + '/releases/latest'
-DON = 'https://www.paypal.com/donate/?business=drophlex' + '%40' + 'gmail.com&amp;no_recurring=0&amp;item_name=ORBITA&amp;currency_code=USD'
+DON = 'https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&amp;business=drophlex%40gmail.com&amp;item_name=Support%20ORBITA&amp;currency_code=USD&amp;no_shipping=1'
 IG, YT = 'https://www.instagram.com/polaris.sound.lab/', 'https://www.youtube.com/@PolarisSoundLab'
 def shot(n): return f'shots/{L}_{n}.png'
 def img(n, cap='', w='100%'):

@@ -75,6 +75,6 @@ Everything is in English by default, with Spanish one click away: in the web hea
 
 ---
 
-Free and open source · GPL-3.0 ([LICENSE](LICENSE)). JUCE keeps its own terms. If ÓRBITA is useful to you, you can support it with a [donation ♥](https://www.paypal.com/donate/?business=drophlex%40gmail.com&no_recurring=0&item_name=ORBITA&currency_code=USD).
+Free and open source · GPL-3.0 ([LICENSE](LICENSE)). JUCE keeps its own terms. If ÓRBITA is useful to you, you can support it with a [donation ♥](https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=drophlex%40gmail.com&item_name=Support%20ORBITA&currency_code=USD&no_shipping=1).
 
 M-VAVE and FM-1, Ableton and Live, and Yamaha and DX7 are trademarks of their owners. ÓRBITA isn't affiliated with or endorsed by them.
